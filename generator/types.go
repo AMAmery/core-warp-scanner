@@ -118,13 +118,6 @@ func (s SubnetBlock) String() string {
 	return s.prefix.String()
 }
 
-// ExtractUniqueIPs extracts unique HostIPs from the subnet block.
-// TODO: Implement unique IP extraction logic.
-func (s SubnetBlock) ExtractUniqueIPs(count int) []HostIP {
-	// TODO: Implement unique IP extraction logic.
-	return nil
-}
-
 // HostIP represents a single scannable IP address.
 type HostIP struct {
 	addr netip.Addr
@@ -185,11 +178,4 @@ func (p CIDRPool) Parent() CIDR {
 // Subnets returns the child SubnetBlock slice of the pool.
 func (p CIDRPool) Subnets() []SubnetBlock {
 	return p.subnets
-}
-
-// Extract extracts a quota of HostIPs from the pool.
-// TODO: Implement quota extraction logic.
-func (p *CIDRPool) Extract(quota int) []HostIP {
-	// TODO: Implement quota extraction logic.
-	return nil
 }
