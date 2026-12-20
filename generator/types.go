@@ -1,7 +1,6 @@
 package generator
 
 import (
-	"encoding/binary"
 	"fmt"
 	"net/netip"
 	"strings"
@@ -67,57 +66,6 @@ func (c *CIDR) UnmarshalText(text []byte) error {
 	return nil
 }
 
-// SplitTo24 splits an IPv4 CIDR into /24 SubnetBlock instances.
-// It returns an explicit error if the prefix is not IPv4 or has a mask greater than 24.
-func (c CIDR) SplitTo24() ([]SubnetBlock, error) {
-	if !c.prefix.IsValid() {
-		return nil, fmt.Errorf("invalid CIDR prefix")
-	}
-	if !c.IsV4() {
-		return nil, fmt.Errorf("cannot split non-IPv4 CIDR %s into /24 subnets", c.prefix)
-	}
-	if c.prefix.Bits() > 24 {
-		return nil, fmt.Errorf("CIDR %s has mask /%d greater than /24", c.prefix, c.prefix.Bits())
-	}
-
-	startIP := c.prefix.Addr()
-	ipBytes := startIP.As4()
-	startUint := binary.BigEndian.Uint32(ipBytes[:])
-	numSubnets := 1 << (24 - c.prefix.Bits())
-
-	subnets := make([]SubnetBlock, 0, numSubnets)
-	for i := 0; i < numSubnets; i++ {
-		currentUint := startUint + uint32(i)*(1<<8)
-		var b [4]byte
-		binary.BigEndian.PutUint32(b[:], currentUint)
-		addr := netip.AddrFrom4(b)
-		p := netip.PrefixFrom(addr, 24)
-		subnets = append(subnets, SubnetBlock{prefix: p})
-	}
-
-	return subnets, nil
-}
-
-// SubnetBlock represents a child /24 subnet block (256 IPs).
-type SubnetBlock struct {
-	prefix netip.Prefix
-}
-
-// NewSubnetBlock creates a SubnetBlock from a netip.Prefix.
-func NewSubnetBlock(prefix netip.Prefix) SubnetBlock {
-	return SubnetBlock{prefix: prefix}
-}
-
-// Prefix returns the underlying netip.Prefix.
-func (s SubnetBlock) Prefix() netip.Prefix {
-	return s.prefix
-}
-
-// String returns the subnet block in canonical CIDR notation.
-func (s SubnetBlock) String() string {
-	return s.prefix.String()
-}
-
 // HostIP represents a single scannable IP address.
 type HostIP struct {
 	addr netip.Addr
@@ -150,34 +98,6 @@ func (h HostIP) String() string {
 // WithPort returns the IP address combined with the specified port as a string (e.g. "1.1.1.1:2408" or "[2606:4700::1]:2408").
 func (h HostIP) WithPort(port uint16) string {
 	return netip.AddrPortFrom(h.addr, port).String()
-}
-
-// CIDRPool models a parent CIDR along with its associated child subnet blocks.
-type CIDRPool struct {
-	parent  CIDR
-	subnets []SubnetBlock
-}
-
-// NewCIDRPool creates a new CIDRPool from a parent CIDR by internally splitting it into /24 subnets.
-func NewCIDRPool(parent CIDR) (CIDRPool, error) {
-	subnets, err := parent.SplitTo24()
-	if err != nil {
-		return CIDRPool{}, err
-	}
-	return CIDRPool{
-		parent:  parent,
-		subnets: subnets,
-	}, nil
-}
-
-// Parent returns the parent CIDR of the pool.
-func (p CIDRPool) Parent() CIDR {
-	return p.parent
-}
-
-// Subnets returns the child SubnetBlock slice of the pool.
-func (p CIDRPool) Subnets() []SubnetBlock {
-	return p.subnets
 }
 
 // Endpoint represents a scannable IP:Port target pair.
