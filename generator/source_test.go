@@ -6,15 +6,15 @@ import (
 	"testing"
 )
 
-func TestAssetIPProvider_InterfaceImplementation(t *testing.T) {
-	var _ IPProvider = &AssetIPProvider{}
-	var _ IPProvider = AssetIPProvider{}
+func TestAssetSource_InterfaceImplementation(t *testing.T) {
+	var _ CIDRSource = &AssetSource{}
+	var _ CIDRSource = AssetSource{}
 }
 
-func TestAssetIPProvider_GetIPv4(t *testing.T) {
-	provider := AssetIPProvider{}
+func TestAssetSource_GetIPv4(t *testing.T) {
+	source := AssetSource{}
 
-	cidrs, err := provider.GetIPv4()
+	cidrs, err := source.GetIPv4()
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
@@ -49,10 +49,10 @@ func TestAssetIPProvider_GetIPv4(t *testing.T) {
 	}
 }
 
-func TestAssetIPProvider_GetIPv6(t *testing.T) {
-	provider := AssetIPProvider{}
+func TestAssetSource_GetIPv6(t *testing.T) {
+	source := AssetSource{}
 
-	cidrs, err := provider.GetIPv6()
+	cidrs, err := source.GetIPv6()
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
@@ -87,7 +87,7 @@ func TestAssetIPProvider_GetIPv6(t *testing.T) {
 	}
 }
 
-func TestAssetIPProvider_CustomAssetPaths(t *testing.T) {
+func TestAssetSource_CustomAssetPaths(t *testing.T) {
 	tempDir := t.TempDir()
 
 	customV4Path := filepath.Join(tempDir, "custom_v4.txt")
@@ -110,9 +110,9 @@ func TestAssetIPProvider_CustomAssetPaths(t *testing.T) {
 	assetPaths.ipv4 = customV4Path
 	assetPaths.ipv6 = customV6Path
 
-	provider := AssetIPProvider{}
+	source := AssetSource{}
 
-	v4s, err := provider.GetIPv4()
+	v4s, err := source.GetIPv4()
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -126,7 +126,7 @@ func TestAssetIPProvider_CustomAssetPaths(t *testing.T) {
 		t.Errorf("unexpected second v4 entry: %+v", v4s[1])
 	}
 
-	v6s, err := provider.GetIPv6()
+	v6s, err := source.GetIPv6()
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -138,25 +138,25 @@ func TestAssetIPProvider_CustomAssetPaths(t *testing.T) {
 	}
 }
 
-func TestAssetIPProvider_FileNotFound(t *testing.T) {
+func TestAssetSource_FileNotFound(t *testing.T) {
 	orig := assetPaths
 	defer func() { assetPaths = orig }()
 
 	assetPaths.ipv4 = "non_existent_v4.txt"
 	assetPaths.ipv6 = "non_existent_v6.txt"
 
-	provider := AssetIPProvider{}
+	source := AssetSource{}
 
-	if _, err := provider.GetIPv4(); err == nil {
+	if _, err := source.GetIPv4(); err == nil {
 		t.Error("expected error for non-existent IPv4 file, got nil")
 	}
 
-	if _, err := provider.GetIPv6(); err == nil {
+	if _, err := source.GetIPv6(); err == nil {
 		t.Error("expected error for non-existent IPv6 file, got nil")
 	}
 }
 
-func TestAssetIPProvider_InvalidCIDRFile(t *testing.T) {
+func TestAssetSource_InvalidCIDRFile(t *testing.T) {
 	tempDir := t.TempDir()
 	invalidFilePath := filepath.Join(tempDir, "invalid.txt")
 
@@ -169,8 +169,8 @@ func TestAssetIPProvider_InvalidCIDRFile(t *testing.T) {
 
 	assetPaths.ipv4 = invalidFilePath
 
-	provider := AssetIPProvider{}
-	if _, err := provider.GetIPv4(); err == nil {
+	source := AssetSource{}
+	if _, err := source.GetIPv4(); err == nil {
 		t.Error("expected error parsing invalid CIDR from file, got nil")
 	}
 }

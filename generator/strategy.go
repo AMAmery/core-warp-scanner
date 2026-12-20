@@ -4,7 +4,7 @@ package generator
 // that produce target IP:Port endpoints from parent CIDR ranges and ports.
 //
 // Contract for implementations:
-//   - ipRanges: the list of parent CIDR ranges (supplied by IPProvider).
+//   - ipRanges: the list of parent CIDR ranges (supplied by CIDRSource).
 //   - ports: the list of user-configured WARP target ports (uint16).
 //   - count: the target number of endpoints requested by the user.
 //   - Implementations must be synchronous and must NOT spawn goroutines or manage

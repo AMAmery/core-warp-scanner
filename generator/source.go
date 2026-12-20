@@ -8,8 +8,8 @@ import (
 	"strings"
 )
 
-// IPProvider defines the abstraction for providing IPv4 and IPv6 addresses.
-type IPProvider interface {
+// CIDRSource defines the abstraction for providing IPv4 and IPv6 CIDR ranges.
+type CIDRSource interface {
 	GetIPv4() ([]CIDR, error)
 	GetIPv6() ([]CIDR, error)
 }
@@ -23,20 +23,20 @@ var assetPaths = struct {
 	ipv6: "assets/ipv6.txt",
 }
 
-// AssetIPProvider implements IPProvider by reading IP addresses from text asset files.
-type AssetIPProvider struct{}
+// AssetSource implements CIDRSource by reading IP addresses from text asset files.
+type AssetSource struct{}
 
-// Ensure AssetIPProvider implements IPProvider at compile time.
-var _ IPProvider = (*AssetIPProvider)(nil)
-var _ IPProvider = AssetIPProvider{}
+// Ensure AssetSource implements CIDRSource at compile time.
+var _ CIDRSource = (*AssetSource)(nil)
+var _ CIDRSource = AssetSource{}
 
 // GetIPv4 reads and returns IPv4 addresses/prefixes from the configured IPv4 asset file.
-func (AssetIPProvider) GetIPv4() ([]CIDR, error) {
+func (AssetSource) GetIPv4() ([]CIDR, error) {
 	return readLines(assetPaths.ipv4)
 }
 
 // GetIPv6 reads and returns IPv6 addresses/prefixes from the configured IPv6 asset file.
-func (AssetIPProvider) GetIPv6() ([]CIDR, error) {
+func (AssetSource) GetIPv6() ([]CIDR, error) {
 	return readLines(assetPaths.ipv6)
 }
 
