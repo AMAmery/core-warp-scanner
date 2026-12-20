@@ -179,3 +179,33 @@ func (p CIDRPool) Parent() CIDR {
 func (p CIDRPool) Subnets() []SubnetBlock {
 	return p.subnets
 }
+
+// Endpoint represents a scannable IP:Port target pair.
+type Endpoint struct {
+	addrPort netip.AddrPort
+}
+
+// NewEndpoint creates an Endpoint from a HostIP and a port.
+func NewEndpoint(ip HostIP, port uint16) Endpoint {
+	return Endpoint{addrPort: netip.AddrPortFrom(ip.Addr(), port)}
+}
+
+// HostIP returns the IP address of the endpoint as a HostIP.
+func (e Endpoint) HostIP() HostIP {
+	return NewHostIP(e.addrPort.Addr())
+}
+
+// Port returns the port number of the endpoint.
+func (e Endpoint) Port() uint16 {
+	return e.addrPort.Port()
+}
+
+// AddrPort returns the underlying netip.AddrPort.
+func (e Endpoint) AddrPort() netip.AddrPort {
+	return e.addrPort
+}
+
+// String returns the string representation of the endpoint (e.g. "1.1.1.1:2408" or "[2606:4700::1]:2408").
+func (e Endpoint) String() string {
+	return e.addrPort.String()
+}
