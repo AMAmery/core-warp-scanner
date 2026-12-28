@@ -3,29 +3,21 @@ package scanner
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/netip"
-	"sync"
 )
 
-// Scanner executes concurrent target evaluations using a WorkerFactory and WorkerScaler.
+// Scanner executes concurrent target evaluations via an internal worker pool.
 type Scanner struct {
-	factory WorkerFactory
-	scaler  WorkerScaler
+	pool *workerPool
 }
 
 // New constructs a Scanner backed by the provided WorkerFactory and WorkerScaler.
 func New(factory WorkerFactory, scaler WorkerScaler) (*Scanner, error) {
-	if factory == nil {
-		return nil, errors.New("scanner: worker factory must not be nil")
+	pool, err := newWorkerPool(factory, scaler)
+	if err != nil {
+		return nil, err
 	}
-	if scaler == nil {
-		return nil, errors.New("scanner: worker scaler must not be nil")
-	}
-	return &Scanner{
-		factory: factory,
-		scaler:  scaler,
-	}, nil
+	return &Scanner{pool: pool}, nil
 }
 
 // Scan evaluates all targets concurrently using a scaled pool of dedicated Workers
@@ -41,51 +33,12 @@ func (s *Scanner) Scan(ctx context.Context, targets []netip.AddrPort) ([]Result,
 		return nil, nil
 	}
 
-	workerCount := max(1, min(s.scaler.Scale(targets), len(targets)))
-	workers := make([]Worker, workerCount)
-	for i := range workerCount {
-		w := s.factory.NewWorker()
-		if w == nil {
-			return nil, fmt.Errorf("scanner: worker factory returned nil worker at index %d", i)
-		}
-		workers[i] = w
-	}
-
-	jobs := make(chan netip.AddrPort, workerCount)
-	results := make(chan Result, workerCount)
-
-	var wg sync.WaitGroup
-	wg.Add(workerCount)
-	for _, w := range workers {
-		go func(worker Worker) {
-			defer wg.Done()
-			worker.Work(ctx, jobs, results)
-		}(w)
-	}
-
-	go func() {
-		defer close(jobs)
-		for _, target := range targets {
-			if ctx.Err() != nil {
-				return
-			}
-			select {
-			case jobs <- target:
-			case <-ctx.Done():
-				return
-			}
-		}
-	}()
-
-	go func() {
-		wg.Wait()
-		close(results)
-	}()
-
 	collected := make([]Result, 0, len(targets))
-	for res := range results {
+	err := s.pool.run(ctx, targets, func(res Result) {
 		collected = append(collected, res)
+	})
+	if err != nil && len(collected) == 0 {
+		return nil, err
 	}
-
-	return collected, ctx.Err()
+	return collected, err
 }
