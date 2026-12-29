@@ -1,18 +1,19 @@
 package generator
 
 import (
-	"os"
-	"path/filepath"
+	"strings"
 	"testing"
+	"testing/fstest"
 )
 
 func TestAssetSource_InterfaceImplementation(t *testing.T) {
 	var _ CIDRSource = &AssetSource{}
 	var _ CIDRSource = AssetSource{}
+	var _ CIDRSource = NewAssetSource()
 }
 
 func TestAssetSource_GetIPv4(t *testing.T) {
-	source := AssetSource{}
+	source := NewAssetSource()
 
 	cidrs, err := source.GetIPv4()
 	if err != nil {
@@ -50,7 +51,7 @@ func TestAssetSource_GetIPv4(t *testing.T) {
 }
 
 func TestAssetSource_GetIPv6(t *testing.T) {
-	source := AssetSource{}
+	source := NewAssetSource()
 
 	cidrs, err := source.GetIPv6()
 	if err != nil {
@@ -87,28 +88,45 @@ func TestAssetSource_GetIPv6(t *testing.T) {
 	}
 }
 
-func TestAssetSource_CustomAssetPaths(t *testing.T) {
-	tempDir := t.TempDir()
+func TestAssetSource_IndependentOfWorkingDirectory(t *testing.T) {
+	t.Chdir(t.TempDir())
 
-	customV4Path := filepath.Join(tempDir, "custom_v4.txt")
-	customV6Path := filepath.Join(tempDir, "custom_v6.txt")
-
-	v4Content := "# Comment\n1.1.1.0/24\n\n1.0.0.0/24\n"
-	v6Content := "# IPv6 Comment\n2606:4700::/32\n"
-
-	if err := os.WriteFile(customV4Path, []byte(v4Content), 0644); err != nil {
-		t.Fatalf("failed to write custom v4 test file: %v", err)
+	source := NewAssetSource()
+	v4s, err := source.GetIPv4()
+	if err != nil {
+		t.Fatalf("GetIPv4 from unrelated cwd failed: %v", err)
 	}
-	if err := os.WriteFile(customV6Path, []byte(v6Content), 0644); err != nil {
-		t.Fatalf("failed to write custom v6 test file: %v", err)
+	if len(v4s) != 7 {
+		t.Errorf("expected 7 IPv4 ranges, got %d", len(v4s))
 	}
 
-	// Temporarily override assetPaths
-	orig := assetPaths
-	defer func() { assetPaths = orig }()
+	v6s, err := source.GetIPv6()
+	if err != nil {
+		t.Fatalf("GetIPv6 from unrelated cwd failed: %v", err)
+	}
+	if len(v6s) != 2 {
+		t.Errorf("expected 2 IPv6 ranges, got %d", len(v6s))
+	}
+}
 
-	assetPaths.ipv4 = customV4Path
-	assetPaths.ipv6 = customV6Path
+func TestAssetSource_CustomAssetFS(t *testing.T) {
+	origFS := assetFS
+	origPaths := assetPaths
+	defer func() {
+		assetFS = origFS
+		assetPaths = origPaths
+	}()
+
+	assetFS = fstest.MapFS{
+		"custom_v4.txt": &fstest.MapFile{
+			Data: []byte("# Comment\n1.1.1.0/24\n\n1.0.0.0/24\n"),
+		},
+		"custom_v6.txt": &fstest.MapFile{
+			Data: []byte("# IPv6 Comment\n2606:4700::/32\n"),
+		},
+	}
+	assetPaths.ipv4 = "custom_v4.txt"
+	assetPaths.ipv6 = "custom_v6.txt"
 
 	source := AssetSource{}
 
@@ -139,9 +157,14 @@ func TestAssetSource_CustomAssetPaths(t *testing.T) {
 }
 
 func TestAssetSource_FileNotFound(t *testing.T) {
-	orig := assetPaths
-	defer func() { assetPaths = orig }()
+	origFS := assetFS
+	origPaths := assetPaths
+	defer func() {
+		assetFS = origFS
+		assetPaths = origPaths
+	}()
 
+	assetFS = fstest.MapFS{}
 	assetPaths.ipv4 = "non_existent_v4.txt"
 	assetPaths.ipv6 = "non_existent_v6.txt"
 
@@ -156,21 +179,40 @@ func TestAssetSource_FileNotFound(t *testing.T) {
 	}
 }
 
-func TestAssetSource_InvalidCIDRFile(t *testing.T) {
-	tempDir := t.TempDir()
-	invalidFilePath := filepath.Join(tempDir, "invalid.txt")
+func TestAssetSource_InvalidCIDRAndVersionValidation(t *testing.T) {
+	origFS := assetFS
+	origPaths := assetPaths
+	defer func() {
+		assetFS = origFS
+		assetPaths = origPaths
+	}()
 
-	if err := os.WriteFile(invalidFilePath, []byte("invalid-cidr-line\n"), 0644); err != nil {
-		t.Fatalf("failed to write invalid test file: %v", err)
+	assetFS = fstest.MapFS{
+		"invalid.txt": &fstest.MapFile{
+			Data: []byte("1.1.1.0/24\ninvalid-cidr-line\n"),
+		},
+		"wrong_v4.txt": &fstest.MapFile{
+			Data: []byte("2606:4700::/32\n"),
+		},
+		"wrong_v6.txt": &fstest.MapFile{
+			Data: []byte("1.1.1.0/24\n"),
+		},
 	}
 
-	orig := assetPaths
-	defer func() { assetPaths = orig }()
-
-	assetPaths.ipv4 = invalidFilePath
-
 	source := AssetSource{}
-	if _, err := source.GetIPv4(); err == nil {
-		t.Error("expected error parsing invalid CIDR from file, got nil")
+
+	assetPaths.ipv4 = "invalid.txt"
+	if _, err := source.GetIPv4(); err == nil || !strings.Contains(err.Error(), "line 2") {
+		t.Errorf("expected line 2 parse error, got %v", err)
+	}
+
+	assetPaths.ipv4 = "wrong_v4.txt"
+	if _, err := source.GetIPv4(); err == nil || !strings.Contains(err.Error(), "expected IPv4") {
+		t.Errorf("expected IPv4 version mismatch error, got %v", err)
+	}
+
+	assetPaths.ipv6 = "wrong_v6.txt"
+	if _, err := source.GetIPv6(); err == nil || !strings.Contains(err.Error(), "expected IPv6") {
+		t.Errorf("expected IPv6 version mismatch error, got %v", err)
 	}
 }

@@ -2,9 +2,10 @@ package generator
 
 import (
 	"bufio"
+	"embed"
 	"fmt"
-	"os"
-	"path/filepath"
+	"io"
+	"io/fs"
 	"strings"
 )
 
@@ -14,7 +15,13 @@ type CIDRSource interface {
 	GetIPv6() ([]CIDR, error)
 }
 
-// assetPaths defines the asset file paths as a private struct (similar to an object in Kotlin).
+//go:embed assets/ipv4.txt
+//go:embed assets/ipv6.txt
+var embeddedAssets embed.FS
+
+var assetFS fs.FS = embeddedAssets
+
+// assetPaths defines the embedded asset file paths.
 var assetPaths = struct {
 	ipv4 string
 	ipv6 string
@@ -23,34 +30,43 @@ var assetPaths = struct {
 	ipv6: "assets/ipv6.txt",
 }
 
-// AssetSource implements CIDRSource by reading IP addresses from text asset files.
+// AssetSource implements CIDRSource by reading IP ranges from embedded asset files.
 type AssetSource struct{}
 
 // Ensure AssetSource implements CIDRSource at compile time.
 var _ CIDRSource = AssetSource{}
 
-// GetIPv4 reads and returns IPv4 addresses/prefixes from the configured IPv4 asset file.
+// NewAssetSource returns an AssetSource backed by the embedded CIDR assets.
+func NewAssetSource() AssetSource {
+	return AssetSource{}
+}
+
+// GetIPv4 reads and returns IPv4 addresses/prefixes from the embedded IPv4 asset file.
 func (AssetSource) GetIPv4() ([]CIDR, error) {
-	return readLines(assetPaths.ipv4, true)
+	return readLines(assetFS, assetPaths.ipv4, true)
 }
 
-// GetIPv6 reads and returns IPv6 addresses/prefixes from the configured IPv6 asset file.
+// GetIPv6 reads and returns IPv6 addresses/prefixes from the embedded IPv6 asset file.
 func (AssetSource) GetIPv6() ([]CIDR, error) {
-	return readLines(assetPaths.ipv6, false)
+	return readLines(assetFS, assetPaths.ipv6, false)
 }
 
-// readLines reads a file line by line, parsing non-empty lines into CIDR instances
-// and validating that each CIDR matches the expected IP version.
-func readLines(path string, expectV4 bool) ([]CIDR, error) {
-	resolvedPath := resolvePath(path)
-	file, err := os.Open(resolvedPath)
+// readLines opens path from fsys and parses each non-empty, non-comment line as a CIDR.
+func readLines(fsys fs.FS, path string, expectV4 bool) ([]CIDR, error) {
+	file, err := fsys.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open asset file %q: %w", path, err)
 	}
 	defer file.Close()
 
+	return parseCIDRs(file, path, expectV4)
+}
+
+// parseCIDRs reads lines from r, parsing non-empty lines into CIDR instances
+// and validating that each CIDR matches the expected IP version.
+func parseCIDRs(r io.Reader, path string, expectV4 bool) ([]CIDR, error) {
 	var cidrs []CIDR
-	scanner := bufio.NewScanner(file)
+	scanner := bufio.NewScanner(r)
 	lineNum := 0
 	for scanner.Scan() {
 		lineNum++
@@ -80,16 +96,4 @@ func readLines(path string, expectV4 bool) ([]CIDR, error) {
 	}
 
 	return cidrs, nil
-}
-
-// resolvePath checks if path exists directly; if not, checks parent directory (useful when running tests from subpackages).
-func resolvePath(path string) string {
-	if _, err := os.Stat(path); err == nil {
-		return path
-	}
-	parentPath := filepath.Join("..", path)
-	if _, err := os.Stat(parentPath); err == nil {
-		return parentPath
-	}
-	return path
 }
