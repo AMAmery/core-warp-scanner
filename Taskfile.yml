@@ -1,0 +1,54 @@
+version: '3'
+
+dotenv: ['.env']
+
+vars:
+  VERSION:
+    sh: git describe --tags --always --dirty 2>/dev/null || echo "dev"
+  OFFLINE_PACKAGES:
+    - ./generator/...
+    - ./scanner/...
+
+tasks:
+  banner:
+    internal: true
+    silent: true
+    cmds:
+      - echo core-warp-scanner {{.VERSION}}
+
+  test:
+    desc: Run all offline tests across the project (generator and scanner suites; excludes integration_test.go)
+    deps: [banner]
+    cmds:
+      - for: { var: OFFLINE_PACKAGES }
+        cmd: go test -race {{.ITEM}}
+
+  test:generator:
+    desc: Run offline unit tests in the generator package with race detector
+    deps: [banner]
+    cmds:
+      - go test -race -v ./generator/...
+
+  test:scanner:
+    desc: Run offline unit tests in the scanner package with race detector
+    deps: [banner]
+    cmds:
+      - go test -race -v ./scanner/...
+
+  test:live:
+    desc: Run live WARP integration test (requires WARP_PRIVATE_KEY in .env or env)
+    deps: [banner]
+    cmds:
+      - go test -v -tags=integration -count=1 .
+
+  test:compile-live:
+    desc: Verify integration_test.go compiles without running live probes
+    deps: [banner]
+    cmds:
+      - go test -tags=integration -run=^$ .
+
+  test:pkg:
+    desc: Run targeted tests (pass args after --)
+    deps: [banner]
+    cmds:
+      - go test -race -v {{.CLI_ARGS}}
