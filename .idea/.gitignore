@@ -33,9 +33,9 @@ go.work.sum
 # .vscode/
 
 # Environment & secrets
-.env
-.env.*
-!.env.example
+**/.env
+**/.env.*
+!**/.env.example
 
 # wgcf local profile/account artifacts
 wgcf-account.toml
