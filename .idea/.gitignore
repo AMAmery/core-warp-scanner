@@ -31,3 +31,12 @@ go.work.sum
 # Editor/IDE
 # .idea/
 # .vscode/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# wgcf local profile/account artifacts
+wgcf-account.toml
+wgcf-profile.conf
