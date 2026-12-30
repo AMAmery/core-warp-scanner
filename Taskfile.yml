@@ -20,20 +20,27 @@ tasks:
     desc: Run all offline tests across the project (generator and scanner suites; excludes integration_test.go)
     deps: [banner]
     cmds:
-      - for: { var: OFFLINE_PACKAGES }
-        cmd: go test -race {{.ITEM}}
+      - go test -v {{.OFFLINE_PACKAGES | join " "}}
 
   test:generator:
-    desc: Run offline unit tests in the generator package with race detector
+    desc: Run offline unit tests in the generator package
     deps: [banner]
     cmds:
-      - go test -race -v ./generator/...
+      - go test -v ./generator/...
 
   test:scanner:
-    desc: Run offline unit tests in the scanner package with race detector
+    desc: Run offline unit tests in the scanner package
     deps: [banner]
     cmds:
-      - go test -race -v ./scanner/...
+      - go test -v ./scanner/...
+
+  test:race:
+    desc: Run offline tests with race detector (requires CGO_ENABLED=1 and a C compiler)
+    deps: [banner]
+    cmds:
+      - env:
+          CGO_ENABLED: '1'
+        cmd: go test -race -v {{.OFFLINE_PACKAGES | join " "}}
 
   test:live:
     desc: Run live WARP integration test (requires WARP_PRIVATE_KEY in .env or env)
