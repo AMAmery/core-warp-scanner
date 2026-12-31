@@ -24,6 +24,10 @@ import (
 	"core-warp-scanner/scanner/workers/standard"
 )
 
+const targetCount = 30
+
+var warpPorts = []uint16{2408, 500, 1701, 4500, 854, 908}
+
 func TestLiveWARPScan(t *testing.T) {
 	privKey := strings.TrimSpace(os.Getenv("WARP_PRIVATE_KEY"))
 	if privKey == "" {
@@ -45,8 +49,7 @@ func TestLiveWARPScan(t *testing.T) {
 		t.Fatalf("load IPv4 CIDRs: %v", err)
 	}
 
-	warpPorts := []uint16{2408, 500, 1701, 4500, 854, 908}
-	endpoints, err := stratified.New().Select(cidrs, warpPorts, 30)
+	endpoints, err := stratified.New().Select(cidrs, warpPorts, targetCount)
 	if err != nil {
 		t.Fatalf("select endpoints: %v", err)
 	}
