@@ -37,10 +37,15 @@ tasks:
   test:race:
     desc: Run offline tests with race detector (requires CGO_ENABLED=1 and a C compiler)
     deps: [banner]
+    preconditions:
+      - sh: 'test "$(go env CGO_ENABLED)" = "1"'
+        msg: 'cgo is disabled (CGO_ENABLED=0). Set CGO_ENABLED=1 and install a C compiler (e.g. gcc via MSYS2) to run race tests.'
+      - sh: 'command -v gcc >/dev/null 2>&1 || command -v clang >/dev/null 2>&1 || where.exe gcc >/dev/null 2>&1 || where.exe clang >/dev/null 2>&1'
+        msg: 'No C compiler (gcc or clang) found in PATH. Race detector requires cgo and a C compiler.'
+    env:
+      CGO_ENABLED: '1'
     cmds:
-      - env:
-          CGO_ENABLED: '1'
-        cmd: go test -race -v {{.OFFLINE_PACKAGES | join " "}}
+      - go test -race -v {{.OFFLINE_PACKAGES | join " "}}
 
   test:live:
     desc: Run live WARP integration test (requires WARP_PRIVATE_KEY in .env or env)
