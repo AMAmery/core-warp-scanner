@@ -1,11 +1,14 @@
 package stratified
 
 import (
+	"fmt"
 	"math/rand/v2"
 	"net/netip"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
+
 	"core-warp-scanner/generator"
 )
 
@@ -36,7 +39,7 @@ func TestStrategy_Select_InvalidInput(t *testing.T) {
 		t.Errorf("expected nil endpoints on error, got %v", endpoints)
 	}
 
-	t.Logf("\nip ranges %v\nports %v\ncount %v\nendpoints %v\nerror %v", ipRanges, ports, count, endpoints, err)
+	t.Logf("ranges=%v ports=%v count=%d -> endpoints=%d err=%q", ipRanges, ports, count, len(endpoints), err)
 }
 
 func TestStrategy_Select_InvalidInputs(t *testing.T) {
@@ -125,7 +128,7 @@ func TestStrategy_Select_InvalidInputs(t *testing.T) {
 				t.Errorf("expected nil endpoints on error, got %v", endpoints)
 			}
 
-			t.Logf("\nip ranges %v\nports %v\ncount %v\nendpoints %v\nerror %v", tc.ipRanges, tc.ports, tc.count, endpoints, err)
+			t.Logf("ranges=%v ports=%v count=%d -> endpoints=%d err=%q", tc.ipRanges, tc.ports, tc.count, len(endpoints), err)
 		})
 	}
 }
@@ -146,8 +149,7 @@ func TestStrategy_Select_NormalStratification(t *testing.T) {
 		if len(endpoints) != count {
 			t.Fatalf("count=%d: expected %d endpoints, got %d", count, count, len(endpoints))
 		}
-		
-		t.Logf("\n cidr %v\nendpoints %v",ipRanges,endpoints)
+		t.Logf("count=%d ranges=%v -> endpoints(%d)=%s", count, ipRanges, len(endpoints), formatEndpointPreview(endpoints, 3))
 
 		seenBlocks := make(map[netip.Prefix]bool, count)
 		for _, ep := range endpoints {
@@ -374,4 +376,16 @@ func assertValidEndpoint(t *testing.T, ep generator.Endpoint, ipRanges []generat
 	if !slices.Contains(ports, ep.Port()) {
 		t.Fatalf("endpoint port %d is not in allowed ports %v", ep.Port(), ports)
 	}
+}
+
+func formatEndpointPreview(endpoints []generator.Endpoint, limit int) string {
+	n := min(limit, len(endpoints))
+	parts := make([]string, n)
+	for i := range n {
+		parts[i] = endpoints[i].String()
+	}
+	if len(endpoints) <= limit {
+		return "[" + strings.Join(parts, ", ") + "]"
+	}
+	return fmt.Sprintf("[%s, ... (+%d more)]", strings.Join(parts, ", "), len(endpoints)-limit)
 }
